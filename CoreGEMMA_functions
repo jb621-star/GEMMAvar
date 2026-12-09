@@ -446,3 +446,119 @@ prepare_gemma_data <- function(pheno, geno, covars = NULL, kinship) {
   
   list(Y = Y, X = X, W = W, K = K)
 }
+
+# ============================================================================
+# GEMMA Testing Functions
+# ============================================================================
+
+#' Run default GEMMA on a single trait-SNP pair
+#'
+#' @param phenotype Vector of phenotype values
+#' @param snp_genotype Matrix with single SNP genotype (n × 1)
+#' @param kinship Kinship matrix
+#' @param covariates Covariate matrix (default intercept only)
+#' @return P-value from Wald test
+run_default_gemma <- function(phenotype, snp_genotype, kinship, 
+                              covariates = NULL) {
+  
+  # Prepare covariates (intercept if not provided)
+  if (is.null(covariates)) {
+    W <- matrix(1, nrow = length(phenotype), ncol = 1)
+  } else {
+    W <- as.matrix(covariates)
+  }
+  
+  # Prepare data
+  data <- prepare_gemma_data(
+    pheno = phenotype,
+    geno = snp_genotype,
+    covars = W,
+    kinship = kinship
+  )
+  
+  # Run GEMMA
+  result <- tryCatch({
+    pygemma(
+      Y = data$Y,
+      X = data$X,
+      W = data$W,
+      K = data$K,
+      verbose = 0,
+      grid = FALSE,
+      nproc = 1
+    )
+  }, error = function(e) {
+    return(data.frame(p_wald = NA_real_))
+  })
+  
+  return(result$p_wald[1])
+}
+
+#' Run modified (whitened) GEMMA on a single trait-SNP pair
+#'
+#' @param phenotype Vector of phenotype values
+#' @param snp_genotype Matrix with single SNP genotype (n × 1)
+#' @param kinship Kinship matrix
+#' @param phenotype_variance Vector of phenotype variances for weighting
+#' @param lambda_shrink Shrinkage parameter for variance (default 0.2)
+#' @param covariates Covariate matrix (default intercept only)
+#' @return P-value from Wald test
+run_modified_gemma <- function(phenotype, snp_genotype, kinship,
+                               phenotype_variance,
+                               lambda_shrink = 0,
+                               covariates = NULL) {
+  
+  # If no variance provided, use sample variance
+  if (is.null(phenotype_variance)) {
+    phenotype_variance <- rep(var(phenotype), length(phenotype))
+  }
+  
+  # Shrink variance estimates
+  log_s2 <- log(phenotype_variance)
+  mu <- mean(log_s2)
+  log_s2_shr <- (1 - lambda_shrink) * log_s2 + lambda_shrink * mu
+  s2_shr <- exp(log_s2_shr)
+  
+  # Create weighting matrix
+  w <- 1 / sqrt(s2_shr)
+  Ww <- diag(as.vector(w))
+  
+  # Whiten all data
+  K_whitened <- Ww %*% as.matrix(kinship) %*% Ww
+  Y_w <- Ww %*% phenotype
+  X_w <- Ww %*% snp_genotype
+  
+  # Prepare covariates
+  if (is.null(covariates)) {
+    W_fe <- matrix(1, nrow = length(phenotype), ncol = 1)
+  } else {
+    W_fe <- as.matrix(covariates)
+  }
+  W_fe_w <- Ww %*% W_fe
+  
+  # Prepare data
+  data <- prepare_gemma_data(
+    pheno = Y_w,
+    geno = X_w,
+    covars = W_fe_w,
+    kinship = K_whitened
+  )
+  
+  # Run GEMMA
+  result <- tryCatch({
+    pygemma(
+      Y = data$Y,
+      X = data$X,
+      W = W_fe_w,
+      K = data$K,
+      verbose = 0,
+      grid = FALSE,
+      nproc = 1
+    )
+  }, error = function(e) {
+    return(data.frame(p_wald = NA_real_))
+  })
+  
+  return(result$p_wald[1])
+}
+
