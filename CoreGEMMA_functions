@@ -402,3 +402,47 @@ pygemma <- function(Y, X, W, K, Z = NULL, snps = NULL,
   
   return(results_df)
 }
+
+# ============================================================================
+# Helper function to load and prepare data
+# ============================================================================
+
+#' Prepare data for pyGEMMA analysis
+#'
+#' @param pheno Phenotype vector or data frame
+#' @param geno Genotype matrix
+#' @param covars Covariate matrix (intercept will be added if not present)
+#' @param kinship Kinship matrix
+#' @return List with prepared Y, X, W, K matrices
+prepare_gemma_data <- function(pheno, geno, covars = NULL, kinship) {
+  
+  # Prepare phenotype
+  Y <- as.matrix(pheno)
+  if (ncol(Y) != 1) Y <- matrix(Y, ncol = 1)
+  
+  # Prepare genotypes
+  X <- as.matrix(geno)
+  
+  # Prepare covariates (add intercept if needed)
+  if (is.null(covars)) {
+    W <- matrix(1, nrow = nrow(Y), ncol = 1)
+  } else {
+    W <- as.matrix(covars)
+    # Check if intercept exists (column of all 1s)
+    has_intercept <- any(apply(W, 2, function(col) all(col == col[1])))
+    if (!has_intercept) {
+      W <- cbind(1, W)
+    }
+  }
+  
+  # Prepare kinship
+  K <- as.matrix(kinship)
+  
+  # Check dimensions
+  n <- nrow(Y)
+  if (nrow(X) != n || nrow(W) != n || nrow(K) != n || ncol(K) != n) {
+    stop("Dimension mismatch in input matrices")
+  }
+  
+  list(Y = Y, X = X, W = W, K = K)
+}
