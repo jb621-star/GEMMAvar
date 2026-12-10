@@ -7,7 +7,7 @@ The repository contains:
 | File | Purpose |
 |---|---|
 | `gemmavar.R` | Core functions: REML likelihood, lambda optimisation, `pygemma()`, `run_default_gemma()`, `run_modified_gemma()` |
-| `mouseModelTest/mouseTest_gemmavar.R` | End-to-end test script using the `mouse100` example data |
+| `mouseModelTest/mouse_testScript.R` | End-to-end test script using the `mouse100` example data |
 | `README.md` | This file |
 
 > `run_default_gemma()` is standard GEMMA-style LMM association. `run_modified_gemma()` is **GEMMAvar**.
